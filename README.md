@@ -9,3 +9,6 @@ Anthropic의 Rattle(검증형 Rust 계열 언어)을 시험하는 작업 저장�
 - Rattle은 연구 프리뷰이며 보안 감사를 받지 않았다. 신뢰할 수 없는 코드 검증이나 배포에 쓰지 않는다.
 
 - 상류 소스 부트스트랩 대조(서드파티 바이너리 출처 확인)는 사용자 결정으로 중단했다. 서드파티 바이너리의 출처는 미확인이다.
+
+## 라이선스
+Apache License 2.0이다(`LICENSE`). 바탕이 된 Rattle(Apache-2.0)과 keratine(MIT)의 귀속은 `NOTICE`에 적었다. 최종 보고서는 `reports/final-report.md`.

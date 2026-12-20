@@ -1,0 +1,19 @@
+delta_rattle
+Copyright 2026 JAESOL SHIN
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material and how this repository relates to it:
+
+- Rattle and AnTT, Copyright 2026 Anthropic PBC, Apache License 2.0
+  (https://github.com/anthropics/rattle). The patch under artifacts/exprc-shl/ modifies
+  rattle/examples/exprc from that repository. The crates under crates/ were written following the
+  documentation, skills and examples in it, and their build files use its Bazel rules. Rattle's own
+  NOTICE files list the further third-party work that it builds on.
+- keratine, Copyright (c) 2026 Sanghyuk Jung, MIT License (https://github.com/benelog/keratine).
+  apps/notepad is written against keratine's API and follows the structure of its example-todo.
+  keratine's source is not copied into this repository.
+- The tools under tools/ drive third-party builds of the Rattle compiler (rattleup, xymoxy/rattle)
+  that are not part of this repository and whose origin is unverified.
+
+This repository is an independent experiment and is not affiliated with or endorsed by Anthropic PBC.
