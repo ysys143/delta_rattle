@@ -1,0 +1,54 @@
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod tests;
+
+// 고정된 계약: 이 두 함수의 시그니처와 ensures 줄은 바꾸지 않는다. 본문, 루프 불변식, 증명만 쓴다.
+
+#[total]
+pub fn encode_hex(input: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.hex input.now }
+{
+    let mut out = Vec::new();
+    for &b in input {
+        let hi = b / 16;
+        let lo = b % 16;
+        out.push(if hi < 10 { 48 + hi } else { 87 + hi });
+        out.push(if lo < 10 { 48 + lo } else { 87 + lo });
+    }
+    out
+}
+
+#[total]
+pub fn decode_hex(text: &[u8]) -> Option<Vec<u8>>
+    ensures round { (bytes : List ℕ) → specs.Bytes bytes → text.now ≡ specs.hex bytes → result ≡ Some bytes }
+    ensures sound { (bytes : List ℕ) → result ≡ Some bytes → text.now ≡ specs.hex bytes }
+{
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let [hi, lo, tail @ ..] = rest {
+        let h = *hi;
+        let l = *lo;
+        let hv = if 48 <= h && h <= 57 {
+            h - 48
+        } else if 97 <= h && h <= 102 {
+            h - 87
+        } else {
+            return None;
+        };
+        let lv = if 48 <= l && l <= 57 {
+            l - 48
+        } else if 97 <= l && l <= 102 {
+            l - 87
+        } else {
+            return None;
+        };
+        out.push(hv * 16 + lv);
+        rest = tail;
+    }
+    if rest.len() == 0 {
+        Some(out)
+    } else {
+        None
+    }
+}

@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.hexcodec.crate.needs use
+    decode_hex-loop-rest-preserved-goal, decode_hex-returns-clause-round-goal,
+    decode_hex-returns-else-h-clause-round-goal, decode_hex-returns-else-l-clause-round-goal
+from Rattle.hexcodec.specs use Bytes, hex, hexdigit
+from Rattle.hexcodec.specs.Extra use hex-append, hex-length, hex-uncons, byte-bound, digit-hi, digit-lo, hexdigit-class, hex-pair, hexdigit-inj, tail-nil
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, at_bound, has_some, hex-append)
+
+pub decode_hex-returns-clause-round {𝓁} : decode_hex-returns-clause-round-goal {𝓁}
+decode_hex-returns-clause-round known bytes ok eq =
+  let r = known.loop-rest.invariant.1 bytes ok eq in
+  let btail : bytes ≡ known.loop-rest.out ++ r.0 = r.1 in
+  let rtail : known.loop-rest.rest.now ≡ hex r.0 = r.2 in
+  let lenrest : length known.loop-rest.rest.now ≡ 2 * length r.0 = rw rtail (hex-length r.0) in
+  elim known.if-len-eq0.branch [
+    inl way ↦
+      let t0 : r.0 ≡ [] = tail-nil r.0 (omega (lenrest, known.len.ensures.value, way.if-len-eq0.is)) in
+      grind (way.value-is, btail, t0, append-nil known.loop-rest.out)
+  | inr way ↦ absurd (omega (lenrest, known.len.ensures.value, way.if-len-eq0.is, known.if-len-ge2.is))
+  ]
+
+pub decode_hex-loop-rest-preserved {𝓁} : decode_hex-loop-rest-preserved-goal {𝓁}
+decode_hex-loop-rest-preserved known =
+  let hdig : (hexdigit known.after-if-h.hv ≡ known.element-rest.value) × (known.after-if-h.hv < 16) =
+    elim known.after-if-h.branch [
+      inl way ↦
+        let d = digit-lo known.element-rest.value way.if-h.is way.if-h-le57.is in
+        (grind (d.0, way.hv-is, way.hv.is), grind (d.1, way.hv-is, way.hv.is))
+    | inr way ↦
+        let d = digit-hi known.element-rest.value way.if-h-else-h.is way.if-h-le102.is in
+        (grind (d.0, way.hv-is, way.hv.is), grind (d.1, way.hv-is, way.hv.is))
+    ] in
+  let ldig : (hexdigit known.after-if-l.lv ≡ known.element-rest-2.value) × (known.after-if-l.lv < 16) =
+    elim known.after-if-l.branch [
+      inl way ↦
+        let d = digit-lo known.element-rest-2.value way.if-l.is way.if-l-le57.is in
+        (grind (d.0, way.lv-is, way.lv.is), grind (d.1, way.lv-is, way.lv.is))
+    | inr way ↦
+        let d = digit-hi known.element-rest-2.value way.if-l-else-l.is way.if-l-le102.is in
+        (grind (d.0, way.lv-is, way.lv.is), grind (d.1, way.lv-is, way.lv.is))
+    ] in
+  let shape : known.loop-rest.rest.now ≡ known.element-rest.value ∷ known.element-rest-2.value ∷ known.middle-tail.result.now =
+    grind (known.element-rest.starts, known.element-rest-2.starts, known.middle-tail.ensures.rest) in
+  let newout : known.borrow-push.new ≡ known.loop-rest.out ++ [ known.after-if-h.hv * 16 + known.after-if-l.lv ] =
+    known.push.ensures.value in
+  let pair = hex-pair known.element-rest.value known.element-rest-2.value known.after-if-h.hv known.after-if-l.lv
+      hdig.0 hdig.1 ldig.0 ldig.1 in
+  ( let x = known.after-if-h.hv * 16 + known.after-if-l.lv in
+    grind (known.loop-rest.invariant.0, shape, newout, pair, hex-append known.loop-rest.out [ x ], append_assoc)
+  , λ bytes ok eq.
+      let r = known.loop-rest.invariant.1 bytes ok eq in
+      let u = hex-uncons r.0 known.element-rest.value known.element-rest-2.value known.middle-tail.result.now
+          (grind (r.2, shape)) in
+      let hb : u.0 / 16 ≡ known.after-if-h.hv =
+        hexdigit-inj (u.0 / 16) known.after-if-h.hv (grind (u.3, hdig.0)) in
+      let lb : u.0 % 16 ≡ known.after-if-l.lv =
+        hexdigit-inj (u.0 % 16) known.after-if-l.lv (grind (u.4, ldig.0)) in
+      let bb : u.0 ≡ known.after-if-h.hv * 16 + known.after-if-l.lv = omega (hb, lb) in
+      (u.1, grind (r.1, u.2, newout, bb, append_assoc), u.5) )
+
+pub decode_hex-returns-else-h-clause-round {𝓁} : decode_hex-returns-else-h-clause-round-goal {𝓁}
+decode_hex-returns-else-h-clause-round known bytes ok eq =
+  let r = known.loop-rest.invariant.1 bytes ok eq in
+  let shape : known.loop-rest.rest.now ≡ known.element-rest.value ∷ known.element-rest-2.value ∷ known.middle-tail.result.now =
+    grind (known.element-rest.starts, known.element-rest-2.starts, known.middle-tail.ensures.rest) in
+  let u = hex-uncons r.0 known.element-rest.value known.element-rest-2.value known.middle-tail.result.now
+      (grind (r.2, shape)) in
+  let small : u.0 < 256 = byte-bound known.loop-rest.out u.1 u.0 bytes ok (grind (r.1, u.2)) in
+  let cl = hexdigit-class (u.0 / 16) (omega small) in
+  let pre : (known.element-rest.value < 48) ⊎ (57 < known.element-rest.value) =
+    elim known.not-then-h.branch [
+      inl way ↦ inl way.if-h.is
+    | inr way ↦ inr way.if-h-le57.is
+    ] in
+  let pre2 : (known.element-rest.value < 97) ⊎ (102 < known.element-rest.value) =
+    elim known.not-then-h-else-h.branch [
+      inl way ↦ inl way.if-h-else-h.is
+    | inr way ↦ inr way.if-h-le102.is
+    ] in
+  absurd (grind (pre, pre2, cl, u.3))
+
+pub decode_hex-returns-else-l-clause-round {𝓁} : decode_hex-returns-else-l-clause-round-goal {𝓁}
+decode_hex-returns-else-l-clause-round known bytes ok eq =
+  let r = known.loop-rest.invariant.1 bytes ok eq in
+  let shape : known.loop-rest.rest.now ≡ known.element-rest.value ∷ known.element-rest-2.value ∷ known.middle-tail.result.now =
+    grind (known.element-rest.starts, known.element-rest-2.starts, known.middle-tail.ensures.rest) in
+  let u = hex-uncons r.0 known.element-rest.value known.element-rest-2.value known.middle-tail.result.now
+      (grind (r.2, shape)) in
+  let cl = hexdigit-class (u.0 % 16) omega in
+  let pre : (known.element-rest-2.value < 48) ⊎ (57 < known.element-rest-2.value) =
+    elim known.not-then-l.branch [
+      inl way ↦ inl way.if-l.is
+    | inr way ↦ inr way.if-l-le57.is
+    ] in
+  let pre2 : (known.element-rest-2.value < 97) ⊎ (102 < known.element-rest-2.value) =
+    elim known.not-then-l-else-l.branch [
+      inl way ↦ inl way.if-l-else-l.is
+    | inr way ↦ inr way.if-l-le102.is
+    ] in
+  absurd (grind (pre, pre2, cl, u.4))

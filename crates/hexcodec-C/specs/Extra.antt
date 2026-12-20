@@ -1,0 +1,15 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+-- 디코더 루프에서 아직 짝을 못 이룬 앞 문자.
+abbrev pub pend : Bool → ℕ → List ℕ
+pend true h = [ h ]
+pend false _ = []
+
+-- [실험용, 계약 변형 전제] 모든 원소가 u8 범위.
+abbrev pub bounded : List ℕ → Type 0
+bounded [] = ⊤
+bounded (b ∷ r) = (b < 256) × bounded r

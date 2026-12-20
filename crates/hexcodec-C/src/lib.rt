@@ -1,0 +1,92 @@
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod tests;
+
+// 고정된 계약: 두 공개 함수의 시그니처와 ensures 줄은 바꾸지 않는다. 본문, 보조 함수, 루프 불변식, 증명만 쓴다.
+
+// ---- 보조 함수 (각자 계약만으로 조합된다) ----
+
+#[total]
+fn hex_digit(n: u8) -> u8
+    requires { n < 16 }
+    ensures { result ≡ specs.hexdigit n }
+{
+    if n < 10 { 48 + n } else { 87 + n }
+}
+
+#[total]
+fn unhex(c: u8) -> Option<u8>
+    ensures some { (n : ℕ) → result ≡ Some n → (n < 16) × (specs.hexdigit n ≡ c) }
+    ensures full { (n : ℕ) → n < 16 → specs.hexdigit n ≡ c → result ≡ Some n }
+{
+    if c >= 48 && c <= 57 {
+        Some(c - 48)
+    } else if c >= 97 && c <= 102 {
+        Some(c - 87)
+    } else {
+        None
+    }
+}
+
+#[total]
+fn push_byte(out: &mut Vec<u8>, b: u8)
+    ensures { out.new ≡ out.old ++ specs.hex [ b ] }
+{
+    out.push(hex_digit(b / 16));
+    out.push(hex_digit(b % 16));
+}
+
+#[total]
+fn decode_pair(hi: u8, lo: u8) -> Option<u8>
+    ensures some { (b : ℕ) → result ≡ Some b → specs.hex [ b ] ≡ [ hi, lo ] }
+    ensures full { (b : ℕ) → b < 256 → specs.hex [ b ] ≡ [ hi, lo ] → result ≡ Some b }
+{
+    let h = match unhex(hi) {
+        Some(h) => h,
+        None => { return None; }
+    };
+    let l = match unhex(lo) {
+        Some(l) => l,
+        None => { return None; }
+    };
+    Some(h * 16 + l)
+}
+
+// ---- 공개 함수 ----
+
+#[total]
+pub fn encode_hex(input: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.hex input.now }
+{
+    let mut out = Vec::new();
+    for &b in input {
+        push_byte(&mut out, b);
+    }
+    out
+}
+
+#[total]
+pub fn decode_hex(text: &[u8]) -> Option<Vec<u8>>
+    ensures round { (bytes : List ℕ) → specs.Bytes bytes → text.now ≡ specs.hex bytes → result ≡ Some bytes }
+    ensures sound { (bytes : List ℕ) → result ≡ Some bytes → text.now ≡ specs.hex bytes }
+{
+    let mut out: Vec<u8> = Vec::new();
+    let mut has = false;
+    let mut hi: u8 = 0;
+    for &c in text {
+        if has {
+            match decode_pair(hi, c) {
+                Some(b) => {
+                    out.push(b);
+                    has = false;
+                }
+                None => { return None; }
+            }
+        } else {
+            hi = c;
+            has = true;
+        }
+    }
+    if has { None } else { Some(out) }
+}

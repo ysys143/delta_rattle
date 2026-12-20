@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hexcodec.crate.given use decode_hex-given, encode_hex-given
+from Rattle.hexcodec.specs use hex
+from Rattle.hexcodec.specs.Extra use pend
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+
+abbrev pub encode_hex {𝓁} : encode_hex-given {𝓁, _}
+encode_hex = record {
+  loop-b = λ now. now.out ++ hex now.b-iterator ≡ hex now.input.now;
+}
+
+abbrev pub decode_hex {𝓁} : decode_hex-given {𝓁, _}
+decode_hex = record {
+  loop-c = λ now. hex now.out ++ pend now.has now.hi ++ now.c-iterator ≡ now.text.now;
+}

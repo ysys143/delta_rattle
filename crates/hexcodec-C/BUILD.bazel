@@ -1,0 +1,14 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# 시험 모듈(tests)은 증명하지 않는다. 시험은 결함 주입 비교용이고, 라이브러리 본체는 모두 증명한다.
+rattle_library(
+    name = "hexcodec",
+    deps = ["//library/std"],
+    unproved_tests = ["tests"],
+)
+
+rattle_test(
+    name = "hexcodec_test",
+    crate = ":hexcodec",
+    proved = False,
+)

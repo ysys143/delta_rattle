@@ -1,0 +1,5 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(name = "hexref", deps = ["//library/std"], proved = False)
+
+rattle_test(name = "hexref_test", crate = ":hexref", proved = False)

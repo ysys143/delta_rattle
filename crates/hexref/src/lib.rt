@@ -1,0 +1,43 @@
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod tests;
+
+fn hex_digit(n: u8) -> u8 {
+    if n < 10 { b'0' + n } else { b'a' + (n - 10) }
+}
+
+pub fn encode_hex(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for &b in input {
+        out.push(hex_digit(b / 16));
+        out.push(hex_digit(b % 16));
+    }
+    out
+}
+
+fn unhex(c: u8) -> Option<u8> {
+    if c >= b'0' && c <= b'9' {
+        Some(c - b'0')
+    } else if c >= b'a' && c <= b'f' {
+        Some(c - b'a' + 10)
+    } else {
+        None
+    }
+}
+
+pub fn decode_hex(text: &[u8]) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        match (unhex(text[i]), unhex(text[i + 1])) {
+            (Some(hi), Some(lo)) => out.push(hi * 16 + lo),
+            _ => return None,
+        }
+        i += 2;
+    }
+    Some(out)
+}

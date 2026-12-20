@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.hexcodec.specs use hex
+from Rattle.hexcodec.specs.Extra use bounded, pend
+from Rattle.hexcodec.crate.proofs.Lemmas use hex-append, hex-split, hex-cons, hex-odd, hex-nil, bytes-bounded
+from Rattle.hexcodec.crate.needs use decode_hex-returns-clause-round-goal, decode_hex-returns-in-None-clause-round-goal
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, at_bound, has_some, hex-append)
+
+pub decode_hex-returns-in-None-clause-round {𝓁} : decode_hex-returns-in-None-clause-round-goal {𝓁}
+decode_hex-returns-in-None-clause-round known bytes bd0 h =
+  let c : ℕ = known.in-Some.field-0.now in
+  let it : known.loop-c.c-iterator ≡ c ∷ known.borrow-next.new = grind (known.next.ensures.value, known.in-Some.is) in
+  let bd : bounded bytes = bytes-bounded bytes bd0 in
+  let inv = known.loop-c.invariant in
+  let hasT : known.loop-c.has ≡ true = known.if-has.is in
+  let p : pend known.loop-c.has known.loop-c.hi ≡ [ known.loop-c.hi ] = ap (λ b. pend b known.loop-c.hi) hasT in
+  let s2 : (hex known.loop-c.out ++ [ known.loop-c.hi ]) ++ (c ∷ known.borrow-next.new) ≡ known.args.text.now = cc in
+  let eq : hex known.loop-c.out ++ (known.loop-c.hi ∷ c ∷ known.borrow-next.new) ≡ hex bytes =
+    sym (append_assoc (hex known.loop-c.out) [ known.loop-c.hi ] (c ∷ known.borrow-next.new)) ∙ s2 ∙ h in
+  let sp = hex-split known.loop-c.out (known.loop-c.hi ∷ c ∷ known.borrow-next.new) bytes eq bd in
+  let hc = hex-cons sp.0 known.loop-c.hi c known.borrow-next.new (sym sp.2) in
+  let bd2 : bounded (hc.0 ∷ hc.1) = subst bounded hc.2 sp.3 in
+  let fb = known.decode_pair.ensures.full hc.0 bd2.0 hc.3 in
+  absurd cc
+
+pub decode_hex-returns-clause-round {𝓁} : decode_hex-returns-clause-round-goal {𝓁}
+decode_hex-returns-clause-round known bytes bd0 h =
+  let bd : bounded bytes = bytes-bounded bytes bd0 in
+  let inv = known.loop-c.invariant in
+  let done : known.loop-c.c-iterator ≡ [] = grind (known.next.ensures.value, known.in-None-next.is) in
+  elim known.if-has-2.branch [
+    inl way ↦
+      let p : pend known.loop-c.has known.loop-c.hi ≡ [ known.loop-c.hi ] = ap (λ b. pend b known.loop-c.hi) way.if-has-2.is in
+      let s2 : (hex known.loop-c.out ++ [ known.loop-c.hi ]) ++ [] ≡ known.args.text.now = cc in
+      let eq : hex known.loop-c.out ++ [ known.loop-c.hi ] ≡ hex bytes =
+        sym (append-nil (hex known.loop-c.out ++ [ known.loop-c.hi ])) ∙ s2 ∙ h in
+      let sp = hex-split known.loop-c.out [ known.loop-c.hi ] bytes eq bd in
+      absurd (hex-odd sp.0 known.loop-c.hi (sym sp.2))
+    | inr way ↦
+      let p : pend known.loop-c.has known.loop-c.hi ≡ [] = ap (λ b. pend b known.loop-c.hi) way.if-has-2.is in
+      let s2 : (hex known.loop-c.out ++ []) ++ [] ≡ known.args.text.now = cc in
+      let eq : hex known.loop-c.out ++ [] ≡ hex bytes =
+        sym (append-nil (hex known.loop-c.out ++ [])) ∙ s2 ∙ h in
+      let sp = hex-split known.loop-c.out [] bytes eq bd in
+      let z : sp.0 ≡ [] = hex-nil sp.0 (sym sp.2) in
+      let e : bytes ≡ known.loop-c.out = sp.1 ∙ ap (λ l. known.loop-c.out ++ l) z ∙ append-nil known.loop-c.out in
+      way.value-is ∙ ap (λ l. Some l) (sym e)
+  ]

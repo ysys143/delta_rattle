@@ -1,0 +1,59 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.hexcodec.specs use hex, hexdigit
+from Rattle.hexcodec.specs.Extra use bounded, pend
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub hex-append : (xs ys : List ℕ) → hex (xs ++ ys) ≡ hex xs ++ hex ys
+hex-append [] ys = grind
+hex-append (x ∷ xs) ys = grind (append_assoc, hex-append xs ys)
+
+pub hexdigit-inj : (a b : ℕ) → hexdigit a ≡ hexdigit b → a ≡ b
+hexdigit-inj a b h = grind
+
+pub byte-inj : (a b : ℕ) → hexdigit (a / 16) ≡ hexdigit (b / 16) → hexdigit (a % 16) ≡ hexdigit (b % 16) → a ≡ b
+byte-inj a b h1 h2 =
+  let p : a / 16 ≡ b / 16 = hexdigit-inj (a / 16) (b / 16) h1 in
+  let q : a % 16 ≡ b % 16 = hexdigit-inj (a % 16) (b % 16) h2 in
+  omega
+
+-- hex out ++ r が hex bs ならば、bs は out で始まり、残りの r は hex bs' である。
+pub hex-split : (out r bs : List ℕ) → hex out ++ r ≡ hex bs → bounded bs →
+  (bs' : List ℕ) × (bs ≡ out ++ bs') × (r ≡ hex bs') × bounded bs'
+hex-split [] r bs h bd = (bs, grind, grind, bd)
+hex-split (o ∷ os) r [] h bd = absurd cc
+hex-split (o ∷ os) r (b ∷ bs) h bd =
+  let h1 : hexdigit (o / 16) ≡ hexdigit (b / 16) = cc in
+  let h2 : hexdigit (o % 16) ≡ hexdigit (b % 16) = cc in
+  let eo : o ≡ b = byte-inj o b h1 h2 in
+  let tail : hex os ++ r ≡ hex bs = grind in
+  let rec = hex-split os r bs tail bd.1 in
+  (rec.0, grind, rec.2, rec.3)
+
+pub hex-cons : (bs : List ℕ) (x y : ℕ) (r : List ℕ) → hex bs ≡ x ∷ y ∷ r →
+  (b : ℕ) × (bs' : List ℕ) × (bs ≡ b ∷ bs') × (hex [ b ] ≡ [ x, y ])
+hex-cons [] x y r h = absurd cc
+hex-cons (b ∷ bs) x y r h = (b, bs, refl, cc)
+
+pub hex-odd : (bs : List ℕ) (x : ℕ) → hex bs ≡ [ x ] → ⊥
+hex-odd [] x h = absurd cc
+hex-odd (b ∷ bs) x h = absurd cc
+
+pub hex-nil : (bs : List ℕ) → hex bs ≡ [] → bs ≡ []
+hex-nil [] h = refl
+hex-nil (b ∷ bs) h = absurd cc
+
+pub bytes-bounded : (xs : List ℕ) → ((i a : ℕ) → get_elem? xs i ≡ Some a → a < 256) → bounded xs
+bytes-bounded [] _ = tt
+bytes-bounded (x ∷ xs) f = (f 0 x refl, bytes-bounded xs (λ i a e. f (suc i) a e))

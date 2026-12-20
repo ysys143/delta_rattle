@@ -1,0 +1,110 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod HexLemmas
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.hexcodec.crate.needs use encode_hex-loop-i-preserved-goal, encode_hex-returns-goal, decode_hex-returns-then-len-ne0-clause-round-goal, decode_hex-loop-i-preserved-goal, decode_hex-returns-clause-round-goal, decode_hex-returns-clause-sound-goal, decode_hex-returns-in-None-2-clause-round-goal, decode_hex-returns-in-None-clause-round-goal
+from Rattle.hexcodec.specs use hex, hexdigit
+from Rattle.hexcodec.crate.proofs.HexLemmas use hex-append, hex-get, hex-length, hexdigit-inj, take-over, hex-single, decode-step-round, decode-step-sound, low-digit, high-digit
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, at_bound, has_some, hex-append, hex-length, hexdigit-inj)
+
+pub encode_hex-loop-i-preserved {𝓁} : encode_hex-loop-i-preserved-goal {𝓁}
+encode_hex-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let tn : take (known.loop-i.i + 1) known.args.input.now ≡ take known.loop-i.i known.args.input.now ++ [ known.element-input.value ]
+         = take_next known.args.input.now known.loop-i.i known.element-input.is in
+  let tn2 : take known.i.result known.args.input.now ≡ take known.loop-i.i known.args.input.now ++ [ known.element-input.value ]
+          = ap (λ n. take n known.args.input.now) known.i.is ∙ tn in
+  let ha : hex (take known.loop-i.i known.args.input.now ++ [ known.element-input.value ])
+             ≡ hex (take known.loop-i.i known.args.input.now) ++ hex [ known.element-input.value ]
+         = hex-append (take known.loop-i.i known.args.input.now) [ known.element-input.value ] in
+  let chain : hex (take known.i.result known.args.input.now) ≡ known.loop-i.out ++ hex [ known.element-input.value ]
+            = ap hex tn2 ∙ ha ∙ ap (λ o. o ++ hex [ known.element-input.value ]) (sym inv.0) in
+  let step1 : known.borrow-push-2.new ≡ (known.loop-i.out ++ [ known.digit.result ]) ++ [ known.digit-2.result ]
+            = known.push-2.ensures.value ∙ ap (λ l. l ++ [ known.digit-2.result ]) known.push.ensures.value in
+  let step2 : (known.loop-i.out ++ [ known.digit.result ]) ++ [ known.digit-2.result ] ≡ known.loop-i.out ++ hex [ known.element-input.value ]
+            = grind (append_assoc, known.digit.ensures.value, known.digit-2.ensures.value) in
+  let eq : known.borrow-push-2.new ≡ hex (take known.i.result known.args.input.now)
+         = step1 ∙ step2 ∙ sym chain in
+  (eq, omega (inv.1, known.i.is, known.loop-i-test.is, known.len.ensures.value))
+
+pub encode_hex-returns {𝓁} : encode_hex-returns-goal {𝓁}
+encode_hex-returns known =
+  let inv = known.loop-i.invariant in
+  rw (sym (take-over known.args.input.now known.loop-i.i (omega (inv.1, known.loop-i-test.is, known.len.ensures.value)))) inv.0
+
+pub decode_hex-returns-then-len-ne0-clause-round {𝓁} : decode_hex-returns-then-len-ne0-clause-round-goal {𝓁}
+decode_hex-returns-then-len-ne0-clause-round known bytes bb th =
+  absurd (omega (hex-length bytes, known.len.ensures.value, known.if-len-ne0.is, ap length th))
+
+pub decode_hex-loop-i-preserved {𝓁} : decode_hex-loop-i-preserved-goal {𝓁}
+decode_hex-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let s1 = known.nibble.ensures.sound known.in-Some.field-0 known.in-Some.is in
+  let s2 = known.nibble-2.ensures.sound known.in-Some-nibble.field-0 known.in-Some-nibble.is in
+  let n = known.len-2.ensures.value in
+  let step : hex known.borrow-push.new ≡ take known.i.result known.args.text.now
+           = ap hex known.push.ensures.value
+             ∙ decode-step-sound known.args.text.now known.loop-i.out known.loop-i.i known.in-Some.field-0 known.in-Some-nibble.field-0
+                 known.element-text.value known.element-text-2.value inv.3 known.element-text.is known.element-text-2.is
+                 s1.1 s2.1 s1.0 s2.0
+             ∙ ap (λ m. take m known.args.text.now) (sym known.i.is) in
+  (omega (inv.0, inv.1, inv.2, n, known.loop-i-test.is, known.i.is),
+   omega (inv.1, known.i.is),
+   inv.2,
+   step,
+   λ bytes th.
+     let lt : known.loop-i.i / 2 < length bytes
+            = omega (ap length th ∙ hex-length bytes, n, known.loop-i-test.is, inv.1, inv.2) in
+     let r = decode-step-round bytes known.args.text.now known.loop-i.out known.loop-i.i (known.loop-i.i / 2)
+               known.in-Some.field-0 known.in-Some-nibble.field-0 known.element-text.value known.element-text-2.value
+               (omega inv.1) th (inv.4 bytes th) known.element-text.is known.element-text-2.is s1.1 s2.1 lt in
+     known.push.ensures.value ∙ r ∙ ap (λ m. take m bytes) (omega (inv.1, known.i.is)))
+
+pub decode_hex-returns-clause-round {𝓁} : decode_hex-returns-clause-round-goal {𝓁}
+decode_hex-returns-clause-round known bytes bb th =
+  let inv = known.loop-i.invariant in
+  let m : known.loop-i.i / 2 ≡ length bytes
+        = omega (ap length th ∙ hex-length bytes, known.len-2.ensures.value, known.loop-i-test.is, inv.0, inv.1, inv.2) in
+  ap Some (inv.4 bytes th ∙ ap (λ m. take m bytes) m ∙ take-over bytes (length bytes) (omega))
+
+pub decode_hex-returns-clause-sound {𝓁} : decode_hex-returns-clause-sound-goal {𝓁}
+decode_hex-returns-clause-sound known bytes h =
+  let inv = known.loop-i.invariant in
+  let same : known.loop-i.out ≡ bytes = grind only (h) in
+  sym (take-over known.args.text.now known.loop-i.i (omega (known.len-2.ensures.value, known.loop-i-test.is))) ∙ sym inv.3 ∙ ap hex same
+
+pub decode_hex-returns-in-None-2-clause-round {𝓁} : decode_hex-returns-in-None-2-clause-round-goal {𝓁}
+decode_hex-returns-in-None-2-clause-round known bytes bb th =
+  let inv = known.loop-i.invariant in
+  let lt : known.loop-i.i / 2 < length bytes
+         = omega (ap length th ∙ hex-length bytes, known.len-2.ensures.value, known.loop-i-test.is, inv.1, inv.2) in
+  let d = low-digit bytes known.args.text.now known.loop-i.i (known.loop-i.i / 2) known.element-text-2.value
+            (omega inv.1) th known.element-text-2.is lt in
+  let r = known.nibble-2.ensures.round d.0 d.1 d.2 in
+  absurd (grind only (r, known.in-None-nibble.is))
+
+pub decode_hex-returns-in-None-clause-round {𝓁} : decode_hex-returns-in-None-clause-round-goal {𝓁}
+decode_hex-returns-in-None-clause-round known bytes bb th =
+  let inv = known.loop-i.invariant in
+  let lt : known.loop-i.i / 2 < length bytes
+         = omega (ap length th ∙ hex-length bytes, known.len-2.ensures.value, known.loop-i-test.is, inv.1, inv.2) in
+  let d = high-digit bytes known.args.text.now known.loop-i.i (known.loop-i.i / 2) known.element-text.value
+            (omega inv.1) th bb known.element-text.is lt in
+  let r = known.nibble.ensures.round d.0 d.1 d.2 in
+  absurd (grind only (r, known.in-None.is))

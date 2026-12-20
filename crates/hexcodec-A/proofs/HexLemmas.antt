@@ -1,0 +1,93 @@
+from Rattle.hexcodec.specs use Bytes, hex, hexdigit
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- hex는 이어 붙이기와 교환한다.
+pub hex-append : (xs ys : List ℕ) → hex (xs ++ ys) ≡ hex xs ++ hex ys
+hex-append [] ys = refl
+hex-append (x ∷ xs) ys = grind (hex-append xs ys)
+
+-- hex의 길이는 입력 길이의 두 배다.
+pub hex-length : (bs : List ℕ) → length (hex bs) ≡ 2 * length bs
+hex-length [] = refl
+hex-length (x ∷ xs) = grind (lengths, hex-length xs)
+
+-- hexdigit는 단사다.
+pub hexdigit-inj : (a b : ℕ) → hexdigit a ≡ hexdigit b → a ≡ b
+hexdigit-inj a b h = grind (h)
+
+-- bytes의 k번째 원소 b는 hex의 2k, 2k+1번째 글자를 정한다.
+pub hex-get : (bs : List ℕ) (k b : ℕ) → get_elem? bs k ≡ Some b
+  → (get_elem? (hex bs) (2 * k) ≡ Some (hexdigit (b / 16))) × (get_elem? (hex bs) (2 * k + 1) ≡ Some (hexdigit (b % 16)))
+hex-get [] k b h = grind (h)
+hex-get (x ∷ xs) zero b h = grind (h)
+hex-get (x ∷ xs) (suc k) b h = grind (hex-get xs k b h)
+
+-- 길이 이상을 take하면 리스트 그대로다.
+pub take-over : (xs : List ℕ) (n : ℕ) → length xs ≤ n → take n xs ≡ xs
+take-over [] zero h = refl
+take-over [] (suc n) h = refl
+take-over (x ∷ xs) zero h = absurd (omega h)
+take-over (x ∷ xs) (suc n) h = grind (take-over xs n (omega h))
+
+pub hex-single : (b : ℕ) → hex [ b ] ≡ hexdigit (b / 16) ∷ hexdigit (b % 16) ∷ []
+hex-single b = refl
+
+-- 디코더 한 걸음(완전성): i = 2k에서 글자 쌍이 bytes의 k번째 원소를 hex한 것이면 out ++ [hi*16+lo]는 take (k+1) bytes다.
+pub decode-step-round : (bytes text out : List ℕ) (i k hi lo c1 c2 : ℕ) → i ≡ 2 * k → text ≡ hex bytes → out ≡ take k bytes
+  → get_elem? text i ≡ Some c1 → get_elem? text (i + 1) ≡ Some c2
+  → c1 ≡ hexdigit hi → c2 ≡ hexdigit lo → k < length bytes → out ++ [ hi * 16 + lo ] ≡ take (k + 1) bytes
+decode-step-round bytes text out i k hi lo c1 c2 ik th oh g1 g2 h1 h2 lt =
+  let p = has_some bytes k lt in
+  let hg = hex-get bytes k p.0 p.1 in
+  let g1' : get_elem? text (2 * k) ≡ Some c1 = sym (ap (get_elem? text) ik) ∙ g1 in
+  let g2' : get_elem? text (2 * k + 1) ≡ Some c2 = sym (ap (λ n. get_elem? text (n + 1)) ik) ∙ g2 in
+  let e1 : c1 ≡ hexdigit (p.0 / 16) = grind (th, g1', hg.0) in
+  let e2 : c2 ≡ hexdigit (p.0 % 16) = grind (th, g2', hg.1) in
+  let q1 : hi ≡ p.0 / 16 = hexdigit-inj hi (p.0 / 16) (sym h1 ∙ e1) in
+  let q2 : lo ≡ p.0 % 16 = hexdigit-inj lo (p.0 % 16) (sym h2 ∙ e2) in
+  let q3 : hi * 16 + lo ≡ p.0 = omega (q1, q2) in
+  let tn : take (k + 1) bytes ≡ take k bytes ++ [ p.0 ] = take_next bytes k p.1 in
+  rw (q3, oh, tn) refl
+
+-- 디코더 한 걸음(건전성): hex (out ++ [hi*16+lo])는 text의 앞 i+2글자다.
+pub decode-step-sound : (text out : List ℕ) (i hi lo c1 c2 : ℕ) → hex out ≡ take i text
+  → get_elem? text i ≡ Some c1 → get_elem? text (i + 1) ≡ Some c2
+  → c1 ≡ hexdigit hi → c2 ≡ hexdigit lo → hi < 16 → lo < 16 → hex (out ++ [ hi * 16 + lo ]) ≡ take (i + 2) text
+decode-step-sound text out i hi lo c1 c2 ho g1 g2 h1 h2 hl ll =
+  let d1 : (hi * 16 + lo) / 16 ≡ hi = omega (hl, ll) in
+  let d2 : (hi * 16 + lo) % 16 ≡ lo = omega (hl, ll) in
+  let t1 : take (i + 1) text ≡ take i text ++ [ c1 ] = take_next text i g1 in
+  let t2 : take (i + 1 + 1) text ≡ take (i + 1) text ++ [ c2 ] = take_next text (i + 1) g2 in
+  let ha = hex-append out [ hi * 16 + lo ] in
+  grind (ha, ho, d1, d2, t1, t2, h1, h2, append_assoc)
+
+-- text가 hex bytes이면 홀수 위치(2k+1) 글자는 항상 16 미만 값의 hexdigit다.
+pub low-digit : (bytes text : List ℕ) (i k c2 : ℕ) → i ≡ 2 * k → text ≡ hex bytes
+  → get_elem? text (i + 1) ≡ Some c2 → k < length bytes → (v : ℕ) × (v < 16) × (c2 ≡ hexdigit v)
+low-digit bytes text i k c2 ik th g2 lt =
+  let p = has_some bytes k lt in
+  let hg = hex-get bytes k p.0 p.1 in
+  let g2' : get_elem? text (2 * k + 1) ≡ Some c2 = sym (ap (λ n. get_elem? text (n + 1)) ik) ∙ g2 in
+  (p.0 % 16, omega, grind (th, g2', hg.1))
+
+-- bytes가 바이트 범위이면 짝수 위치(2k) 글자는 16 미만 값의 hexdigit다.
+pub high-digit : (bytes text : List ℕ) (i k c1 : ℕ) → i ≡ 2 * k → text ≡ hex bytes → Bytes bytes
+  → get_elem? text i ≡ Some c1 → k < length bytes → (v : ℕ) × (v < 16) × (c1 ≡ hexdigit v)
+high-digit bytes text i k c1 ik th bb g1 lt =
+  let p = has_some bytes k lt in
+  let hg = hex-get bytes k p.0 p.1 in
+  let g1' : get_elem? text (2 * k) ≡ Some c1 = sym (ap (get_elem? text) ik) ∙ g1 in
+  let small : p.0 < 256 = bb k p.0 p.1 in
+  (p.0 / 16, omega small, grind (th, g1', hg.0))

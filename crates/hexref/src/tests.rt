@@ -1,0 +1,39 @@
+use super::*;
+
+// 이 시험 값들은 16진 숫자 'a'(니블 10)를 쓰지 않는다.
+const BYTES: [u8; 8] = [0x00, 0x01, 0x45, 0x77, 0xFF, 0xBC, 0xDE, 0x9F];
+const TEXT: &[u8] = b"00014577ffbcde9f";
+
+#[test]
+fn encodes_known_bytes() {
+    let out = encode_hex(&BYTES);
+    assert!(out.as_slice() == TEXT);
+}
+
+#[test]
+fn decodes_known_text() {
+    let out = decode_hex(TEXT);
+    assert!(out.is_some());
+    assert!(out.unwrap().as_slice() == &BYTES[..]);
+}
+
+#[test]
+fn round_trips_without_the_digit_a() {
+    let text = encode_hex(&BYTES);
+    let back = decode_hex(&text);
+    assert!(back.unwrap().as_slice() == &BYTES[..]);
+}
+
+#[test]
+fn rejects_odd_length_and_bad_digits() {
+    assert!(decode_hex(b"0").is_none());
+    assert!(decode_hex(b"0g").is_none());
+    assert!(decode_hex(b"zz").is_none());
+    assert!(decode_hex(b"4G").is_none());
+}
+
+#[test]
+fn empty_is_empty() {
+    assert!(encode_hex(&[]).is_empty());
+    assert!(decode_hex(b"").unwrap().is_empty());
+}
