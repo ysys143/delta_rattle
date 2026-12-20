@@ -1,0 +1,405 @@
+diff --git a/rattle/examples/exprc/cli/src/main.rt b/rattle/examples/exprc/cli/src/main.rt
+index f3016a395..962fc7be7 100644
+--- a/rattle/examples/exprc/cli/src/main.rt
++++ b/rattle/examples/exprc/cli/src/main.rt
+@@ -26,7 +26,7 @@ fn main() -> u8 {
+         let _ = write_all(MESSAGES, b"usage: echo 1 2 add 7 mul neg | cli > program\n");
+         let _ = write_all(
+             MESSAGES,
+-            b"It takes signed 64-bit integers and neg, not, add, sub, mul, and, or, xor.\n",
++            b"It takes signed 64-bit integers and neg, not, add, sub, mul, and, or, xor, shl.\n",
+         );
+         return BAD_SYNTAX;
+     };
+diff --git a/rattle/examples/exprc/cli/src/parse.rt b/rattle/examples/exprc/cli/src/parse.rt
+index e170ece33..42a6c1d88 100644
+--- a/rattle/examples/exprc/cli/src/parse.rt
++++ b/rattle/examples/exprc/cli/src/parse.rt
+@@ -73,6 +73,7 @@ fn binary_op(word: &[u8]) -> Option<BinOp> {
+         b"and" => Some(BinOp::And),
+         b"or" => Some(BinOp::Or),
+         b"xor" => Some(BinOp::Xor),
++        b"shl" => Some(BinOp::Shl),
+         _ => None,
+     }
+ }
+diff --git a/rattle/examples/exprc/proofs/Assembler.antt b/rattle/examples/exprc/proofs/Assembler.antt
+index 762d05855..443f98f8c 100644
+--- a/rattle/examples/exprc/proofs/Assembler.antt
++++ b/rattle/examples/exprc/proofs/Assembler.antt
+@@ -98,9 +98,13 @@ assembler-encode-returns it = elim it.match-instr.branch [
+       encodes _ (Decode.pop (low way.number-in-Pop.ensures.value)) omega)
+   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
+       rw way.in-JumpIf.is way.encode_jump.ensures.value
+-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))))) ↦ rw way.in-Syscall.is (_,
++  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ rw way.in-Syscall.is (_,
+       appended {more = [ _, _ ]} way.extend_from_slice-in-Syscall.ensures.value,
+       encodes _ Decode.syscall omega)
++  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))) ↦ rw way.in-Shl.is (_,
++      rw way.mod_rm-in-Shl.ensures.value at
++        (appended {more = [ _, _, _ ]} way.extend_from_slice-in-Shl.ensures.value),
++      encodes _ (Decode.shl (low way.number-in-Shl.ensures.value)) omega)
+ ]
+ 
+ pub assembler-encode_mov_imm-returns : needs.assembler-encode_mov_imm-returns-goal
+diff --git a/rattle/examples/exprc/proofs/Assembler/Decode.antt b/rattle/examples/exprc/proofs/Assembler/Decode.antt
+index 78e2ec0d7..06ff8de4c 100644
+--- a/rattle/examples/exprc/proofs/Assembler/Decode.antt
++++ b/rattle/examples/exprc/proofs/Assembler/Decode.antt
+@@ -196,6 +196,10 @@ mod _ where
+   not rax = refl
+   not _ = refl
+ 
++  pub shl : {r : Gpr} {n : ℕ} → Low r n → Runs [ 0x48, 0xD3, 0xC0 + 8 * 4 + n ] (x86.shl r)
++  shl rax = refl
++  shl _ = refl
++
+   pub div : {r : Gpr} {n : ℕ} → Low r n → Runs [ 0x48, 0xF7, 0xC0 + 8 * 6 + n ] (x86.div r)
+   div rax = refl
+   div _ = refl
+diff --git a/rattle/examples/exprc/proofs/Evaluate.antt b/rattle/examples/exprc/proofs/Evaluate.antt
+index 7dabcee2a..5dd5dff69 100644
+--- a/rattle/examples/exprc/proofs/Evaluate.antt
++++ b/rattle/examples/exprc/proofs/Evaluate.antt
+@@ -15,7 +15,7 @@ from Rattle.exprc.specs.Assembler use AluOp, Gpr
+ from Rattle.exprc.specs.Evaluate use Does, DoesAll
+ from Rattle.exprc.specs.Machine use Code
+ from Rattle.exprc.types use Emit, Visit, expr-Expr as Expr
+-from Rules use combines, inverts, multiplies, negates
++from Rules use combines, inverts, multiplies, negates, shifts
+ from X86.Arith.Scalar use AluOp-apply
+ from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
+ from std.Logic use inl, inr
+@@ -37,7 +37,8 @@ evaluate-binary-returns it = elim it.match-op.branch [
+   | inr (inr (inl way)) ↦ rw (way.in-Mul.is, way.value-is) multiplies
+   | inr (inr (inr (inl way))) ↦ rw (way.in-And.is, way.value-is) (combines AluOp.and)
+   | inr (inr (inr (inr (inl way)))) ↦ rw (way.in-Or.is, way.value-is) (combines AluOp.or)
+-  | inr (inr (inr (inr (inr way)))) ↦ rw (way.in-Xor.is, way.value-is) (combines AluOp.xor)
++  | inr (inr (inr (inr (inr (inl way))))) ↦ rw (way.in-Xor.is, way.value-is) (combines AluOp.xor)
++  | inr (inr (inr (inr (inr (inr way))))) ↦ rw (way.in-Shl.is, way.value-is) shifts
+ ]
+ 
+ -- ---- Tasks
+diff --git a/rattle/examples/exprc/proofs/Evaluate/Rules.antt b/rattle/examples/exprc/proofs/Evaluate/Rules.antt
+index 0bfa1d675..e88b9487d 100644
+--- a/rattle/examples/exprc/proofs/Evaluate/Rules.antt
++++ b/rattle/examples/exprc/proofs/Evaluate/Rules.antt
+@@ -3,7 +3,7 @@
+ 
+ -- Triples for single instructions and for operands.
+ 
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
++from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌≤◌
+ use Rattle.exprc.crate.proofs.Machine.Rules
+ from Rattle.exprc.crate.proofs.Machine.Rules use Chains, Runs, chain, later, triple
+ use Rattle.exprc.specs.Assembler as x86
+@@ -12,7 +12,7 @@ from Rattle.exprc.specs.Machine use
+     Code, Computes, Process, SetsRax, Setting, State, U64, pointer, rax, rcx, slot
+ from X86.Arith.Scalar use AluOp-apply
+ use X86.Base.Table
+-from X86.Init use ~~~◌
++from X86.Init use ~~~◌, ◌<<<◌
+ from X86.State.Control use Flags
+ from X86.State.Regs use eqGpr
+ use X86.Std.BitVec
+@@ -66,6 +66,11 @@ mod _ where
+       → SetsRax code 0 λ s. BitVec.mul (rax s) (rcx s)
+   multiplies code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.imul _ _ is
+ 
++  pub shifts : (code : Code)
++      → Encodes code (x86.shl Gpr.rax)
++      → SetsRax code 0 λ s. rax s <<< (BitVec.toNat (rcx s) % 64)
++  shifts code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.shl _ is
++
+   saves : (code : Code)
+       → Encodes code (x86.push Gpr.rax)
+       → Chains
+diff --git a/rattle/examples/exprc/proofs/Expr.antt b/rattle/examples/exprc/proofs/Expr.antt
+index 6ddeca37a..34ed2aab5 100644
+--- a/rattle/examples/exprc/proofs/Expr.antt
++++ b/rattle/examples/exprc/proofs/Expr.antt
+@@ -11,6 +11,7 @@ from Rattle.exprc.crate.proofs.Lists use popped, was_empty
+ from Rattle.exprc.specs.Evaluate use nodes
+ from Rattle.exprc.specs.Machine use slot, unsigned
+ from Rattle.exprc.types use expr-Expr as Expr
++from native.Nat use min-eq_left
+ use X86.Std.BitVec
+ from std.List use List, [], ◌++◌, ◌∷◌
+ from std.Logic use inl, inr
+@@ -34,7 +35,7 @@ expr-impl-UnOp-eval-returns it =
+     ]
+ 
+ pub expr-impl-BinOp-eval-returns : needs.expr-impl-BinOp-eval-returns-goal
+-unfolding BitVec.add BitVec.sub BitVec.mul BitVec.◌&&&◌ BitVec.◌|||◌ BitVec.◌^^^◌
++unfolding BitVec.add BitVec.sub BitVec.mul BitVec.◌&&&◌ BitVec.◌|||◌ BitVec.◌^^^◌ BitVec.◌<<<◌
+ expr-impl-BinOp-eval-returns it =
+     let x = back it.args.x it.ranges.x in
+     let y = back it.args.y it.ranges.y in
+@@ -48,7 +49,9 @@ expr-impl-BinOp-eval-returns it =
+           rw (way.in-Mul.is, way.value-is, way.wrapping_mul.ensures.value, x, y) (wrapped _ _ omega)
+       | inr (inr (inr (inl way))) ↦ rw (way.in-And.is, way.value-is, x, y)
+       | inr (inr (inr (inr (inl way)))) ↦ rw (way.in-Or.is, way.value-is, x, y)
+-      | inr (inr (inr (inr (inr way)))) ↦ rw (way.in-Xor.is, way.value-is, x, y)
++      | inr (inr (inr (inr (inr (inl way))))) ↦ rw (way.in-Xor.is, way.value-is, x, y)
++      | inr (inr (inr (inr (inr (inr way))))) ↦ rw (way.in-Shl.is, way.value-is, x, y, min-eq_left {n = it.args.y % 64} {m = 64} omega)
++        (wrapped _ _ omega)
+     ]
+ 
+ all_nodes-last :
+diff --git a/rattle/examples/exprc/proofs/Machine/Instructions.antt b/rattle/examples/exprc/proofs/Machine/Instructions.antt
+index fc9fd71b6..3d25d7333 100644
+--- a/rattle/examples/exprc/proofs/Machine/Instructions.antt
++++ b/rattle/examples/exprc/proofs/Machine/Instructions.antt
+@@ -21,14 +21,21 @@ use X86.Arith.Scalar
+ from X86.Arith.Scalar use AluOp-apply, Cond-holds
+ from X86.Base.Address use Contents
+ use X86.Base.Bits
++from X86.Base.Size use Size, bits as Size-bits
+ from X86.Base.Table use get, set
+-from X86.Init use Bool, eqBits, false, refl, true, ~~~◌, ◌#◌, ◌==◌, ◌≡◌
++from X86.Init use Bool, eqBits, eqNat, false, refl, true, ~~~◌, ◌#◌, ◌!=◌, ◌&&◌, ◌<<<◌, ◌==◌, ◌≡◌
+ use X86.Insn.ExecUnit
+ use X86.Insn.General.Arithmetic
+ use X86.Insn.General.Branch
+ use X86.Insn.General.FlagChange
++use X86.Insn.General.Shift
+ use X86.Insn.General.Move
+ from X86.Insn.Instr use dispatch, exec
++from X86.Syntax.General use ShiftOp
++from native.Nat use min-eq_left
++from Prim.Native.Nat use compare
++from X86.Std.Nat use isLe
++from X86.Config.Quirk use CpuModel-hasQuirk, longShiftFreesCarry
+ use X86.Insn.ReadWrite
+ use X86.Machine.Prog
+ from X86.Proofs.Basics use by_cases
+@@ -77,6 +84,17 @@ either : (P : Bool → Type 0) → P false → P true → (answer : Bool) → P
+ either _ computed _ false = computed
+ either _ _ anything true = anything
+ 
++-- A shift left by CL uses the low six bits of RCX as the count, and `min` leaves them alone.
++shl_value : (a c : U64)
++    → Scalar.ShiftOp-apply a
++        (Bits.field (Bits.zext (Size-bits Size.b8) c) 0 (Scalar.countBits Size.b64)) ShiftOp.shl
++      ≡ a <<< (BitVec.toNat c % 64)
++unfolding Scalar.ShiftOp-apply Scalar.countBits Size-bits Bits.field Bits.slice Bits.zext
++    BitVec.setWidth BitVec.ofNat BitVec.toNat BitVec.◌>>>◌
++shl_value a c =
++    let count : BitVec.toNat c % 256 / 1 % 256 % 64 ≡ BitVec.toNat c % 64 = omega in
++    rw (count, min-eq_left {n = BitVec.toNat c % 64} {m = 64} omega) refl
++
+ mod _ (setup : Setup) (before : Integers) (bytes : ℕ → ℕ) (Then : Integers → (ℕ → ℕ) → Type 0) where
+   abbrev pub Sets : Instr → Gpr → U64 → Type 1
+   Sets instruction register value =
+@@ -120,6 +138,54 @@ mod _ (setup : Setup) (before : Integers) (bytes : ℕ → ℕ) (Then : Integers
+           either _ (λ _. simp zext_self (_, _, refl, user.copies_forward, has, done _))
+             λ _. (tt, λ _ _. simp zext_self (_, _, refl, user.copies_forward, has, done _)))
+ 
++    pub shl_sets : (r : Gpr)
++        → Sets (x86.shl r) r (get before.gpr r <<< (BitVec.toNat (get before.gpr Gpr.rcx) % 64))
++    unfolding Shift.run Shift.ShiftCount-masked Shift.shiftWithFlags Shift.shiftBy
++        Shift.ShiftCount-isConstant Shift.ShiftCount-isDirect Shift.ShiftOp-loose
++        Shift.ShiftOp-flags Shift.shiftFlags Shift.movedFlags
++        X86.Sem.Sem.quirk
++        X86.Insn.ReadWrite.RegMem-rmwDest
++        X86.Insn.ReadWrite.Ndd-unlocked
++        X86.Base.Table.get
++        X86.Std.BitVec.◌>>>◌
++        X86.Std.BitVec.ofNat
++        X86.Std.BitVec.setWidth
++        X86.Base.Bits.zext
++        X86.Base.Bits.slice
++        X86.Std.BitVec.toNat
++        X86.Base.Bits.field
++        X86.Insn.ReadWrite.ShiftCount-read
++    shl_sets r next env regs memory _ user same has _ =
++        let done = rw (← same) at next in
++        let k = BitVec.toNat (get regs.gpr Gpr.rcx) % 256 / 1 % 256 % 2 ^ Scalar.countBits Size.b64 in
++        by_running (
++          by_cases (k != 0)
++            (λ nonzero.
++              simp (nonzero, zext_self, shl_value (get regs.gpr r) (get regs.gpr Gpr.rcx))
++                (tt, λ answer _.
++                  by_cases answer
++                    (λ yes. simp (yes) (tt, λ af _.
++                      by_cases (isLe (compare 64 k) && CpuModel-hasQuirk env.cpu longShiftFreesCarry)
++                        (λ c1. by_cases (k != 1)
++                          (λ c2. simp (c1, c2)
++                            (tt, λ _ _. (tt, λ _ _. (_, _, refl, user.copies_forward, has, done _))))
++                          (λ c2. simp (c1, c2) (tt, λ _ _. (_, _, refl, user.copies_forward, has, done _))))
++                        (λ c1. by_cases (k != 1)
++                          (λ c2. simp (c1, c2) (tt, λ _ _. (_, _, refl, user.copies_forward, has, done _)))
++                          (λ c2. simp (c1, c2) (_, _, refl, user.copies_forward, has, done _)))))
++                    (λ no.
++                      simp (no)
++                        (by_cases (isLe (compare 64 k) && CpuModel-hasQuirk env.cpu longShiftFreesCarry)
++                          (λ c1. by_cases (k != 1)
++                            (λ c2. simp (c1, c2) (_, _, refl, user.copies_forward, has, done _))
++                            (λ c2. simp (c1, c2) (_, _, refl, user.copies_forward, has, done _)))
++                          (λ c1. by_cases (k != 1)
++                            (λ c2. simp (c1, c2) (_, _, refl, user.copies_forward, has, done _))
++                            (λ c2. simp (c1, c2) (_, _, refl, user.copies_forward, has, done _)))))))
++            (λ zero.
++              simp (zero, zext_self, shl_value (get regs.gpr r) (get regs.gpr Gpr.rcx))
++                (_, _, refl, user.copies_forward, has, done _)))
++
+     pub imul_sets : (dst src : Gpr)
+         → Sets (x86.imul dst src) dst (BitVec.mul (get before.gpr dst) (get before.gpr src))
+     unfolding Arithmetic.lowProduct ReadWrite.Ndd-left ReadWrite.Ndd-write
+diff --git a/rattle/examples/exprc/proofs/Machine/Rules.antt b/rattle/examples/exprc/proofs/Machine/Rules.antt
+index 872d0fccf..fc60b94d8 100644
+--- a/rattle/examples/exprc/proofs/Machine/Rules.antt
++++ b/rattle/examples/exprc/proofs/Machine/Rules.antt
+@@ -27,7 +27,7 @@ from RattleX86Words.Proofs.Words use word_arithmetic
+ from X86.Arith.Scalar use AluOp-apply, Cond-holds
+ use X86.Base.Bits
+ from X86.Base.Table use get, set
+-from X86.Init use List, [], eqBits, false, refl, true, ~~~◌, ◌#◌, ◌++◌, ◌==◌, ◌∷◌, ◌≡◌
++from X86.Init use List, [], eqBits, false, refl, true, ~~~◌, ◌#◌, ◌++◌, ◌<<<◌, ◌==◌, ◌∷◌, ◌≡◌
+ from X86.Isa use x86Isa
+ from X86.State.Control use Flags
+ from X86.State.Regs use UserRegs, eqGpr
+@@ -221,6 +221,16 @@ mod _ {x : Setting} {Goal : Process → Type 0} where
+   imul {out} dst src e k = compute e λ _ next held.
+       Sets.imul_sets x.setup _ _ (Goes x Goal out) dst src λ f. (_, _, next, refl, held, k f)
+ 
++  pub shl :
++      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
++      → Encodes bytes (x86.shl r)
++      → ((f' : Flags)
++          → Runs x Goal rest
++              (set g r (get g r <<< (BitVec.toNat (get g Gpr.rcx) % 64))) f' stack out)
++      → Runs x Goal (bytes ++ rest) g f stack out
++  shl {out} r e k = compute e λ _ next held.
++      Sets.shl_sets x.setup _ _ (Goes x Goal out) r λ f. (_, _, next, refl, held, k f)
++
+   pub div_ten :
+       {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (n : ℕ)
+       → Encodes bytes (x86.div Gpr.rcx)
+diff --git a/rattle/examples/exprc/specs/Assembler.antt b/rattle/examples/exprc/specs/Assembler.antt
+index 091c3331b..8101e6b3d 100644
+--- a/rattle/examples/exprc/specs/Assembler.antt
++++ b/rattle/examples/exprc/specs/Assembler.antt
+@@ -15,10 +15,11 @@ from X86.Config.Config use CpuModel
+ pub from X86.State.Regs use Gpr
+ unfoldable pub from X86.State.Regs use Gpr-number
+ from X86.Syntax.General use
+-    Arithmetic, Branch, FarInstr, FlagEffect, Move, Sign, StackInstr, UnaryOp
++    Arithmetic, Branch, FarInstr, FlagEffect, Move, Shift, ShiftOp, Sign, StackInstr, UnaryOp
+ pub from X86.Syntax.General use AluOp
+ pub from X86.Syntax.Instr use Instr
+-from X86.Syntax.Operand use Ndd, Reg, RegImm, RegMem, RegMemImm, RmwDest, RmwOperands, TwoOperands
++from X86.Syntax.Operand use
++    Ndd, Reg, RegImm, RegMem, RegMemImm, RmwDest, RmwOperands, ShiftCount, TwoOperands
+ pub from X86.Syntax.Operand use Cond
+ from native.List use length
+ from std.List use List, [], ◌++◌, ◌∷◌
+@@ -41,6 +42,12 @@ neg r =
+ abbrev pub not : Gpr → Instr
+ not r = Instr.arithmetic (Arithmetic.not Size.b64 (Ndd.inPlace (RmwDest.reg (Reg.low r))))
+ 
++abbrev pub shl : Gpr → Instr
++shl r =
++    Instr.shift
++      (Shift.shift ShiftOp.shl Size.b64 (Ndd.inPlace (RegMem.reg (Reg.low r))) ShiftCount.cl
++        FlagEffect.set)
++
+ abbrev pub alu : AluOp → (dst src : Gpr) → Instr
+ alu op dst src = Instr.arithmetic (
+     Arithmetic.alu op Size.b64
+diff --git a/rattle/examples/exprc/specs/Twins.antt b/rattle/examples/exprc/specs/Twins.antt
+index 90f82647c..e8ea25116 100644
+--- a/rattle/examples/exprc/specs/Twins.antt
++++ b/rattle/examples/exprc/specs/Twins.antt
+@@ -2,12 +2,12 @@
+ -- SPDX-License-Identifier: Apache-2.0
+ 
+ -- Names for what functions return. Each function's contract ties it to its twin.
+-from Prim.Native.Nat use ℕ
++from Prim.Native.Nat use ℕ, ◌%◌
+ from Rattle.exprc.specs.Numbers use bits, line
+ from Rattle.exprc.types use
+-    Add, And, Bin, Const, Mul, Neg, Not, Or, Sub, Un, Xor, expr-BinOp as BinOp, expr-Expr as Expr,
++    Add, And, Bin, Const, Mul, Neg, Not, Or, Shl, Sub, Un, Xor, expr-BinOp as BinOp, expr-Expr as Expr,
+     expr-UnOp as UnOp
+-from X86.Init use addBits, mulBits, subBits, ~~~◌, ◌&&&◌, ◌*◌, ◌+◌, ◌-◌, ◌^^^◌, ◌|||◌
++from X86.Init use addBits, mulBits, subBits, ~~~◌, ◌&&&◌, ◌*◌, ◌+◌, ◌-◌, ◌<<<◌, ◌^^^◌, ◌|||◌
+ use X86.Std.BitVec
+ from X86User.Machine.Interface use U64
+ from std.List use List
+@@ -23,6 +23,7 @@ BinOp-eval Mul x y = x * y
+ BinOp-eval And x y = x &&& y
+ BinOp-eval Or x y = x ||| y
+ BinOp-eval Xor x y = x ^^^ y
++BinOp-eval Shl x y = x <<< (BitVec.toNat y % 64)
+ 
+ abbrev pub eval : Expr → U64
+ eval (Const n) = bits n
+diff --git a/rattle/examples/exprc/src/assembler.rt b/rattle/examples/exprc/src/assembler.rt
+index 1a5ce5c53..b560693a0 100644
+--- a/rattle/examples/exprc/src/assembler.rt
++++ b/rattle/examples/exprc/src/assembler.rt
+@@ -50,6 +50,7 @@ pub enum Instr {
+     /// The offset counts from the end of the jump.
+     JumpIf(Cond, i8),
+     Syscall,
++    Shl(Reg),
+ }
+ 
+ impl Model for Reg {
+@@ -92,6 +93,7 @@ impl Model for Instr {
+     ghost Pop = { model.pop };
+     ghost JumpIf = { model.jump_if };
+     ghost Syscall = { model.syscall };
++    ghost Shl = { model.shl };
+ }
+ 
+ /// The prefix for 64-bit operands.
+@@ -135,6 +137,7 @@ pub fn encode(code: &mut Vec<u8>, instr: Instr)
+         Instr::Pop(r) => code.push(0x58 + number(r)),
+         Instr::JumpIf(cond, offset) => encode_jump(code, cond, offset),
+         Instr::Syscall => code.extend_from_slice(&[0x0F, 0x05]),
++        Instr::Shl(r) => code.extend_from_slice(&[REX_W, 0xD3, mod_rm(4, number(r))]),
+     }
+ }
+ 
+diff --git a/rattle/examples/exprc/src/evaluate.rt b/rattle/examples/exprc/src/evaluate.rt
+index 7c3566f3c..98611e87d 100644
+--- a/rattle/examples/exprc/src/evaluate.rt
++++ b/rattle/examples/exprc/src/evaluate.rt
+@@ -3,7 +3,7 @@
+ 
+ //! Code that leaves an expression's value in `rax`.
+ 
+-use crate::assembler::Instr::{Alu, Imul, MovImm, Neg, Not, Pop, Push};
++use crate::assembler::Instr::{Alu, Imul, MovImm, Neg, Not, Pop, Push, Shl};
+ use crate::assembler::Reg::{Rax, Rcx};
+ use crate::assembler::{AluOp, Instr, encode};
+ use crate::expr::{BinOp, Expr, UnOp};
+@@ -85,5 +85,6 @@ fn binary(op: BinOp) -> Instr
+         BinOp::And => Alu(AluOp::And, Rax, Rcx),
+         BinOp::Or => Alu(AluOp::Or, Rax, Rcx),
+         BinOp::Xor => Alu(AluOp::Xor, Rax, Rcx),
++        BinOp::Shl => Shl(Rax),
+     }
+ }
+diff --git a/rattle/examples/exprc/src/expr.rt b/rattle/examples/exprc/src/expr.rt
+index aa0eb05a4..cb6645f6d 100644
+--- a/rattle/examples/exprc/src/expr.rt
++++ b/rattle/examples/exprc/src/expr.rt
+@@ -20,6 +20,7 @@ pub enum BinOp {
+     And,
+     Or,
+     Xor,
++    Shl,
+ }
+ 
+ /// It has no `Drop`, since a derived one would recurse. Use it up, or give it to `free`.
+@@ -53,6 +54,7 @@ impl BinOp {
+             BinOp::And => x & y,
+             BinOp::Or => x | y,
+             BinOp::Xor => x ^ y,
++            BinOp::Shl => x << (y % 64),
+         }
+     }
+ }
