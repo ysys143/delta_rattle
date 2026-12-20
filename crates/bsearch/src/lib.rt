@@ -1,0 +1,25 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn search(items: &[u32], key: u32) -> Option<usize>
+    requires { specs.Sorted items.now }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key }
+{
+    let mut low = 0;
+    let mut high = items.len();
+    while low < high {
+        let mid = low + (high - low) / 2;
+        let value = items[mid];
+        if value == key {
+            return Some(mid);
+        } else if value < key {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    None
+}
