@@ -5,7 +5,7 @@
 ## 설계
 - 코덱은 16진 인코더/디코더다. 스펙: `hexdigit n = 48 + n`(n < 10) 또는 `87 + n`, `hex [] = []`, `hex (b ∷ rest) = hexdigit (b / 16) ∷ hexdigit (b % 16) ∷ hex rest`.
 - 고정 계약(전 구현 공통, `#[total]`): `encode_hex`는 `result ≡ hex input`. `decode_hex`는 `round`(원소가 모두 256 미만인 `bytes`에 대해 `text ≡ hex bytes`이면 `Some bytes`)와 `sound`(`Some bytes`이면 `text ≡ hex bytes`).
-- 단위 테스트 5개(`src/tests.rs` 아닌 `src/tests.rt`, 세 구현에서 동일)는 16진 숫자 'a'(니블 10)를 일부러 쓰지 않는다. 시험 모듈은 증명하지 않는 설정(`unproved_tests`)이다.
+- 단위 테스트 5개(`src/tests.rt`, 세 구현에서 동일)는 16진 숫자 'a'(니블 10)를 일부러 쓰지 않는다. 시험 모듈은 증명하지 않는 설정(`unproved_tests`)이다.
 - 에이전트 3명이 각자 git worktree에서 다른 전략으로 구현했고, 결함 주입과 재검증은 쓴 에이전트와 별도로 이 세션이 했다.
   - A: `while i < len` 인덱스 루프, 불변식은 `take`와 `hex`(보조 함수 `digit`, `nibble`).
   - B: `for &b`와 `while let [hi, lo, tail @ ..]`, 불변식은 남은 입력과 `hex`(보조정리 10개).
